@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  phone        String?
+  name         String
+  passwordHash String
+  role         String   @default("BUYER") // BUYER | DEVELOPER | ADMIN
+  mfaEnabled   Boolean  @default(false)
+  mfaSecret    String?
+  developerId  String?
+  developer    Developer? @relation(fields: [developerId], references: [id])
+  bookings     Booking[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Developer {
+  id                 String   @id @default(cuid())
+  companyName        String
+  registrationNo     String
+  tradeLicenceNo     String
+  rajukRegNo         String?
+  contactEmail       String
+  contactPhone       String
+  verificationStatus String   @default("PENDING") // PENDING | VERIFIED | REJECTED
+  verificationLevel  String   @default("NONE") // NONE | BASIC | FULL
+  verifiedAt         DateTime?
+  verifiedById       String?
+  deliveredProjects  Int      @default(0)
+  users              User[]
+  projects           Project[]
+  documents          DeveloperDocument[]
+  payouts            Payout[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model DeveloperDocument {
+  id          String    @id @default(cuid())
+  developerId String
+  developer   Developer @relation(fields: [developerId], references: [id], onDelete: Cascade)
+  docType     String    // TRADE_LICENCE | COMPANY_REG | LAND_OWNERSHIP | RAJUK_APPROVAL
+  fileName    String
+  storageKey  String
+  status      String    @default("SUBMITTED") // SUBMITTED | APPROVED | REJECTED
+  createdAt   DateTime  @default(now())
+}
+
+model Project {
+  id            String    @id @default(cuid())
+  developerId   String
+  developer     Developer @relation(fields: [developerId], references: [id], onDelete: Cascade)
+  slug          String    @unique
+  title         String
+  titleBn       String
+  description   String
+  descriptionBn String
+  city          String    @default("Dhaka")
+  area          String
+  address       String
+  lat           Float
+  lng           Float
+  handoverDate  String
+  status        String    @default("UNDER_CONSTRUCTION") // PRE_LAUNCH | UNDER_CONSTRUCTION | READY
+  amenitiesJson String    @default("[]")
+  isPublished   Boolean   @default(false)
+  buildings     Building[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Building {
+  id                   String          @id @default(cuid())
+  projectId            String
+  project              Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name                 String
+  totalFloors          Int
+  activeModelUrl       String?
+  modelVersion         Int             @default(1)
+  modelStage           String          @default("STAGE_B_PARAMETRIC")
+  validationStatus     String          @default("PENDING") // PENDING | PASSED | FAILED
+  validationReportJson String?
+  floors               Floor[]
+  units                Unit[]
+  conversionJobs       ConversionJob[]
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+}
+
+model Floor {
+  id                String   @id @default(cuid())
+  buildingId        String
+  building          Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floorNumber       Int
+  label             String
+  elevationMeters   Float
+  floorHeightMeters Float    @default(3.1)
+  units             Unit[]
+
+  @@unique([buildingId, floorNumber])
+}
+
+model Unit {
+  id              String     @id @default(cuid())
+  buildingId      String
+  building        Building   @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floorId         String
+  floor           Floor      @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  unitCode        String     @unique // Matches 3D mesh name e.g. GUL-T1-F03-U01
+  unitNumber      String
+  bedrooms        Int
+  bathrooms       Int
+  facing          String     // South | North | East | West | South-East
+  carpetAreaSqft  Float
+  builtUpAreaSqft Float
+  balconyAreaSqft Float
+  priceBdt        Int
+  bookingTokenBdt Int
+  status          String     @default("AVAILABLE") // AVAILABLE | HELD | BOOKED | SOLD
+  holdExpiresAt   DateTime?
+  version         Int        @default(1)
+  bookings        Booking[]
+  priceHistory    UnitPriceHistory[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+}
+
+model UnitPriceHistory {
+  id          String   @id @default(cuid())
+  unitId      String
+  unit        Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  changedById String
+  oldPriceBdt Int
+  newPriceBdt Int
+  oldStatus   String
+  newStatus   String
+  reason      String?
+  createdAt   DateTime @default(now())
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  bookingRef     String        @unique
+  unitId         String
+  unit           Unit          @relation(fields: [unitId], references: [id])
+  buyerId        String
+  buyer          User          @relation(fields: [buyerId], references: [id])
+  status         String        @default("HELD") // HELD | CONFIRMED | EXPIRED | CANCELLED | REFUNDED
+  tokenAmountBdt Int
+  platformFeeBdt Int
+  holdExpiresAt  DateTime
+  idempotencyKey String        @unique
+  gatewayRef     String?
+  legalStage     String        @default("TOKEN_ESCROWED") // TOKEN_ESCROWED | TITLE_CHECK | AGREEMENT_DRAFTED | SIGNED
+  disputeStatus  String        @default("NONE") // NONE | OPEN | RESOLVED
+  disputeNote    String?
+  ledgerEntries  LedgerEntry[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model LedgerEntry {
+  id            String   @id @default(cuid())
+  bookingId     String?
+  booking       Booking? @relation(fields: [bookingId], references: [id])
+  debitAccount  String   // GATEWAY_CLEARING | ESCROW_LIABILITY | DEVELOPER_PAYABLE | PLATFORM_FEE_REVENUE | GATEWAY_REFUND_CLEARING
+  creditAccount String
+  amountBdt     Int
+  reference     String   @unique
+  note          String?
+  createdAt     DateTime @default(now())
+}
+
+model Payout {
+  id                String    @id @default(cuid())
+  developerId       String
+  developer         Developer @relation(fields: [developerId], references: [id])
+  amountBdt         Int
+  status            String    @default("PENDING") // PENDING | FIRST_APPROVED | RELEASED | REJECTED
+  firstApproverId   String?
+  secondApproverId  String?
+  releasedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model ConversionJob {
+  id           String   @id @default(cuid())
+  buildingId   String
+  building     Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  stage        String   // STAGE_A_INGEST | STAGE_B_PARAMETRIC | STAGE_C_PLAN
+  sourceFile   String
+  paramsJson   String?
+  status       String   @default("QUEUED") // QUEUED | PROCESSING | COMPLETED | FAILED
+  outputGlbUrl String?
+  reportJson   String?
+  errorMsg     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String
+  tenantId   String?
+  beforeJson String?
+  afterJson  String?
+  createdAt  DateTime @default(now())
+}

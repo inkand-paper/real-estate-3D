@@ -1,0 +1,6 @@
+# Pure-Python GLB/glTF 2.0 generator & validator uses stdlib (struct, json, math).
+# Optional CAD/IFC packages for Stage A/C production workers:
+# ifcopenshell>=0.8.0
+# ezdxf>=1.3.0
+# trimesh>=4.4.0
+pytest>=8.0.0
